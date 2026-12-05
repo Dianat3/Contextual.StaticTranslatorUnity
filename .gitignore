@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+*.pyo
+
+# CLI output
+textos.csv
+*.csv
+
+# Cpp2IL cache (en home del usuario, no en el repo)
+# ~/.static_translator/   <- fuera del repo, no hace falta aquí
+
+# C# / .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.DotSettings
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Backups y carpetas locales de prueba
+*.bak
+*.log
+sarahs-house-win/
+para_subir_drive/

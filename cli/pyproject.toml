@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "static-translator"
+version = "0.1.0"
+description = "Extrae y traduce textos de juegos Unity sin ejecutarlos"
+requires-python = ">=3.11"
+dependencies = [
+    "unitypy>=1.10",
+    "requests>=2.31",
+    "rich>=13",          # progreso y colores en consola
+    "click>=8.1",        # subcomandos CLI
+]
+
+[project.scripts]
+static-translator = "static_translator.__main__:cli"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["static_translator*"]

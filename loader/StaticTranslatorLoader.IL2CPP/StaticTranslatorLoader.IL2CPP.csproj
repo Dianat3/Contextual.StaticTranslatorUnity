@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>StaticTranslatorLoader.IL2CPP</AssemblyName>
+    <RootNamespace>StaticTranslatorLoader</RootNamespace>
+    <Optimize>true</Optimize>
+    <NoWarn>$(NoWarn);NU1603</NoWarn>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+    <InteropDir Condition="'$(InteropDir)' == ''">$(MSBuildThisFileDirectory)..\..\livetranslator l2cpp 6\interop\</InteropDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.785" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\StaticTranslatorLoader\AutoFitHelper.cs" Link="AutoFitHelper.cs" />
+    <Compile Include="..\StaticTranslatorLoader\CsvLoader.cs" Link="CsvLoader.cs" />
+    <Compile Include="..\StaticTranslatorLoader\HotkeyHelper.cs" Link="HotkeyHelper.cs" />
+    <Compile Include="..\StaticTranslatorLoader\IdHash.cs" Link="IdHash.cs" />
+    <Compile Include="..\StaticTranslatorLoader\SimpleCsvReader.cs" Link="SimpleCsvReader.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Il2Cppmscorlib">
+      <HintPath>$(InteropDir)Il2Cppmscorlib.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(InteropDir)UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(InteropDir)UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
