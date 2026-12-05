@@ -100,7 +100,7 @@ BepInEx plugins that intercept UI text rendering via **HarmonyX** without modify
   - Protected `RunnerBehaviour` (`HideFlags.HideAndDontSave` + `DontDestroyOnLoad`) for scene rescanning and live hotkeys:
     - **`F6`**: instant toggle between original and translated text.
     - **`F7`**: hot-reload `textos.csv` from disk and update on-screen text immediately without restarting the game.
-    - **`F8`**: open/close the **in-game live translation editor** (Mono) to search, edit, save to CSV, and apply changes live on screen.
+    - **`F8`**: open/close the **in-game live translation editor** (Mono & IL2CPP) to search, edit, save to CSV, and apply changes live on screen.
   - Reflection-based access for Unity/TMP members that differ across engine versions (e.g., `TMP_Asset.material` field vs property, `TMP_FontAsset.CreateFontAsset(Font)` for universal `CustomFont` support).
   - **`TextStyleHelper.cs` & `StripAccents`**: `FontScale`, smart `AutoFit` (respecting native `AutoSize`, `Overflow`, and World-Space text), custom `.ttf`/`.otf`/OS font loading, and optional `StripAccents` (`--strip-accents`) for game fonts lacking accented glyphs (`áéíóúñ¿¡`).
 

@@ -21,6 +21,7 @@
     <Compile Include="..\StaticTranslatorLoader\CsvLoader.cs" Link="CsvLoader.cs" />
     <Compile Include="..\StaticTranslatorLoader\HotkeyHelper.cs" Link="HotkeyHelper.cs" />
     <Compile Include="..\StaticTranslatorLoader\IdHash.cs" Link="IdHash.cs" />
+    <Compile Include="..\StaticTranslatorLoader\InGameEditor.cs" Link="InGameEditor.cs" />
     <Compile Include="..\StaticTranslatorLoader\SimpleCsvReader.cs" Link="SimpleCsvReader.cs" />
   </ItemGroup>
 
@@ -35,6 +36,10 @@
     </Reference>
     <Reference Include="UnityEngine.TextRenderingModule">
       <HintPath>$(InteropDir)UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(InteropDir)UnityEngine.IMGUIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

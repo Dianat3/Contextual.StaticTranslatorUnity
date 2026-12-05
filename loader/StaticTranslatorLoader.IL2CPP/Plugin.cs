@@ -321,7 +321,7 @@ namespace StaticTranslatorLoader
         {
             try
             {
-                if (!Plugin.IsEnabled || string.IsNullOrEmpty(__0) || __instance == null) return;
+                if (InGameEditor.IsDrawing || !Plugin.IsEnabled || string.IsNullOrEmpty(__0) || __instance == null) return;
 
                 string original = __0;
                 string? translation = CsvLoader.Translate(original);
@@ -567,6 +567,8 @@ namespace StaticTranslatorLoader
                 Plugin.ToggleEnabled();
             if (HotkeyHelper.WasF7Pressed())
                 Plugin.ReloadTranslations();
+            if (HotkeyHelper.WasF8Pressed())
+                InGameEditor.Toggle();
 
             if (Plugin.Config_SafeMode.Value || !Plugin.IsEnabled) return;
 
@@ -584,6 +586,13 @@ namespace StaticTranslatorLoader
                 Plugin.RescanScene();
                 _nextRescan = Time.realtimeSinceStartup + Plugin.Config_RescanInterval.Value;
             }
+        }
+
+        public void OnGUI()
+        {
+            if (!InGameEditor.IsOpen) return;
+            try { InGameEditor.Draw(); }
+            catch { }
         }
     }
 

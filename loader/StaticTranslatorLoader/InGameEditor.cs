@@ -6,9 +6,8 @@ using UnityEngine;
 namespace StaticTranslatorLoader
 {
     /// <summary>
-    /// Editor en vivo dentro del juego (F8) usando IMGUI nativo de Unity.
-    /// Permite ver traducciones recientes o buscar en todo el CSV, editar
-    /// cualquier línea y aplicarla inmediatamente al juego y al archivo CSV.
+    /// Editor en vivo dentro del juego (F8) usando IMGUI nativo de Unity (Mono e IL2CPP).
+    /// Usa llamadas GUI.* con Rect explícitos para máxima compatibilidad entre Mono e IL2CPP.
     /// </summary>
     internal static class InGameEditor
     {
@@ -18,12 +17,12 @@ namespace StaticTranslatorLoader
         private static Rect _winRect = new Rect(40f, 40f, 700f, 520f);
         private static Vector2 _scrollPos;
         private static string _searchQuery = string.Empty;
-        private static string _lastSearchQuery = "\0";
         private static string _statusMsg = string.Empty;
         private static List<(string Id, string Original, string Translation)> _entries = new();
         private static readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
         private static bool _stylesInit;
         private static GUIStyle? _winStyle;
+        private static GUIStyle? _boxStyle;
         private static GUIStyle? _origStyle;
         private static GUIStyle? _fieldStyle;
         private static GUIStyle? _btnStyle;
@@ -40,7 +39,6 @@ namespace StaticTranslatorLoader
                 _statusMsg = string.Empty;
                 _drafts.Clear();
                 RefreshList();
-                // Centrar suavemente si cabe en la pantalla
                 float w = Mathf.Min(720f, Screen.width - 40f);
                 float h = Mathf.Min(540f, Screen.height - 60f);
                 _winRect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
@@ -49,7 +47,6 @@ namespace StaticTranslatorLoader
 
         private static void RefreshList()
         {
-            _lastSearchQuery = _searchQuery;
             _entries = string.IsNullOrWhiteSpace(_searchQuery)
                 ? CsvLoader.GetRecentEntries(40)
                 : CsvLoader.SearchEntries(_searchQuery, 40);
@@ -67,11 +64,10 @@ namespace StaticTranslatorLoader
             try
             {
                 EnsureStyles();
-
                 _winRect = GUI.Window(
                     0x53544544, // "STED"
                     _winRect,
-                    DrawWindowContents,
+                    (GUI.WindowFunction)DrawWindowContents,
                     "StaticTranslator — Editor en vivo (F8)",
                     _winStyle ?? GUI.skin.window);
             }
@@ -100,6 +96,9 @@ namespace StaticTranslatorLoader
             _winStyle.onNormal.background = _bgTex;
             _winStyle.normal.textColor = new Color(0.95f, 0.90f, 1.0f);
 
+            _boxStyle = new GUIStyle(GUI.skin.box);
+            _boxStyle.normal.background = MakeTex(new Color(0.13f, 0.09f, 0.23f, 0.92f));
+
             _origStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 12,
@@ -110,8 +109,8 @@ namespace StaticTranslatorLoader
             _fieldStyle = new GUIStyle(GUI.skin.textField)
             {
                 fontSize = 13,
-                wordWrap = true,
-                padding = new RectOffset(6, 6, 5, 5)
+                wordWrap = false,
+                padding = new RectOffset(6, 6, 4, 4)
             };
             _fieldStyle.normal.background = _cardTex;
             _fieldStyle.focused.background = _cardTex;
@@ -122,9 +121,11 @@ namespace StaticTranslatorLoader
             {
                 fontSize = 12,
                 fontStyle = FontStyle.Bold,
-                padding = new RectOffset(10, 10, 5, 5)
+                padding = new RectOffset(8, 8, 4, 4)
             };
             _btnStyle.normal.background = _btnTex;
+            _btnStyle.hover.background = _btnTex;
+            _btnStyle.active.background = _btnTex;
             _btnStyle.normal.textColor = Color.white;
 
             _statusStyle = new GUIStyle(GUI.skin.label)
@@ -159,59 +160,74 @@ namespace StaticTranslatorLoader
 
         private static void DrawWindowContentsInner()
         {
-            // Barra superior: búsqueda + refrescar + cerrar
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Buscar:", _origStyle, GUILayout.Width(52f));
-            string newQuery = GUILayout.TextField(_searchQuery, _fieldStyle, GUILayout.ExpandWidth(true));
+            float pad = 14f;
+            float innerW = _winRect.width - pad * 2f;
+            float y = 30f;
+
+            // Barra superior: Buscar + Actualizar + Cerrar
+            GUI.Label(new Rect(pad, y + 3f, 54f, 24f), "Buscar:", _origStyle);
+            float searchW = innerW - 56f - 90f - 94f - 16f;
+            GUI.SetNextControlName("st_search");
+            string newQuery = GUI.TextField(new Rect(pad + 56f, y, searchW, 26f), _searchQuery, _fieldStyle);
             if (newQuery != _searchQuery)
             {
                 _searchQuery = newQuery;
                 RefreshList();
             }
 
-            if (GUILayout.Button("Actualizar", _btnStyle, GUILayout.Width(86f)))
+            if (GUI.Button(new Rect(pad + 56f + searchW + 8f, y, 88f, 26f), "Actualizar", _btnStyle))
             {
                 GUI.FocusControl(null);
                 RefreshList();
                 _statusMsg = "Lista actualizada.";
             }
 
-            if (GUILayout.Button("Cerrar (F8)", _btnStyle, GUILayout.Width(90f)))
+            if (GUI.Button(new Rect(pad + innerW - 92f, y, 92f, 26f), "Cerrar (F8)", _btnStyle))
             {
                 IsOpen = false;
                 return;
             }
-            GUILayout.EndHorizontal();
 
-            GUILayout.Space(6f);
-
+            y += 34f;
             string subtitle = string.IsNullOrWhiteSpace(_searchQuery)
                 ? $"Mostrando {_entries.Count} traducciones recientes (escribe arriba para buscar en las {CsvLoader.Count} del CSV):"
                 : $"Resultados para '{_searchQuery}': {_entries.Count}";
-            GUILayout.Label(subtitle, _origStyle);
-            GUILayout.Space(4f);
+            GUI.Label(new Rect(pad, y, innerW, 20f), subtitle, _origStyle);
+            y += 24f;
 
-            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.ExpandHeight(true));
+            float statusH = string.IsNullOrEmpty(_statusMsg) ? 0f : 24f;
+            float scrollH = _winRect.height - y - pad - statusH;
+            float rowH = 66f;
+            float viewW = innerW - 20f;
+            float contentH = Mathf.Max(scrollH, _entries.Count * (rowH + 6f) + 6f);
+
+            _scrollPos = GUI.BeginScrollView(
+                new Rect(pad, y, innerW, scrollH),
+                _scrollPos,
+                new Rect(0f, 0f, viewW, contentH));
+
             if (_entries.Count == 0)
             {
-                GUILayout.Label("No hay traducciones para mostrar todavía.", _origStyle);
+                GUI.Label(new Rect(8f, 8f, viewW - 16f, 24f), "No hay traducciones para mostrar todavía.", _origStyle);
             }
             else
             {
+                float ry = 4f;
                 for (int i = 0; i < _entries.Count; i++)
                 {
                     var entry = _entries[i];
-                    GUILayout.BeginVertical(GUI.skin.box);
-                    GUILayout.Label($"Original: {entry.Original}", _origStyle);
+                    GUI.Box(new Rect(0f, ry, viewW, rowH), string.Empty, _boxStyle);
 
-                    GUILayout.BeginHorizontal();
+                    string origSingle = entry.Original.Replace("\r", "").Replace("\n", " ↵ ");
+                    GUI.Label(new Rect(8f, ry + 5f, viewW - 16f, 20f), $"Original: {origSingle}", _origStyle);
+
                     GUI.SetNextControlName("st_edit_" + entry.Id);
                     string draft = _drafts.TryGetValue(entry.Id, out var d) ? d : entry.Translation;
-                    string edited = GUILayout.TextField(draft, _fieldStyle, GUILayout.ExpandWidth(true));
+                    string edited = GUI.TextField(new Rect(8f, ry + 30f, viewW - 96f, 28f), draft, _fieldStyle);
                     if (edited != draft)
                         _drafts[entry.Id] = edited;
 
-                    if (GUILayout.Button("Aplicar", _btnStyle, GUILayout.Width(72f)))
+                    if (GUI.Button(new Rect(viewW - 82f, ry + 30f, 74f, 28f), "Aplicar", _btnStyle))
                     {
                         GUI.FocusControl(null);
                         if (CsvLoader.UpdateAndSave(entry.Id, edited))
@@ -226,20 +242,17 @@ namespace StaticTranslatorLoader
                             _statusMsg = "✖ No se pudo guardar el CSV.";
                         }
                     }
-                    GUILayout.EndHorizontal();
-                    GUILayout.EndVertical();
-                    GUILayout.Space(4f);
+
+                    ry += rowH + 6f;
                 }
             }
-            GUILayout.EndScrollView();
+
+            GUI.EndScrollView();
 
             if (!string.IsNullOrEmpty(_statusMsg))
-            {
-                GUILayout.Space(4f);
-                GUILayout.Label(_statusMsg, _statusStyle);
-            }
+                GUI.Label(new Rect(pad, _winRect.height - pad - 20f, innerW, 20f), _statusMsg, _statusStyle);
 
-            GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
+            GUI.DragWindow(new Rect(0f, 0f, 10000f, 26f));
         }
     }
 }
