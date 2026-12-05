@@ -97,9 +97,12 @@ BepInEx plugins that intercept UI text rendering via **HarmonyX** without modify
   - Automatic fallback indexing for stripped effect tags (`<shake>`) and pause markers (`|`).
   - Line-by-line fallback for `\n`-concatenated blocks and optional *typewriter* prefix matching.
 - **Cross-version compatibility & hotkeys**:
-  - Protected `RunnerBehaviour` (`HideFlags.HideAndDontSave` + `DontDestroyOnLoad`) for scene rescanning and **`F6`** live toggle between original and translated text.
-  - Reflection-based access for Unity/TMP members that differ across engine versions (e.g., `TMP_Asset.material` field vs property).
-  - **`TextStyleHelper.cs`**: `FontScale`, length-aware `AutoFit` (respecting native `AutoSize` and World-Space text), and custom `.ttf`/`.otf` font loading with dynamic SDF atlas generation.
+  - Protected `RunnerBehaviour` (`HideFlags.HideAndDontSave` + `DontDestroyOnLoad`) for scene rescanning and live hotkeys:
+    - **`F6`**: instant toggle between original and translated text.
+    - **`F7`**: hot-reload `textos.csv` from disk and update on-screen text immediately without restarting the game.
+    - **`F8`**: open/close the **in-game live translation editor** (Mono) to search, edit, save to CSV, and apply changes live on screen.
+  - Reflection-based access for Unity/TMP members that differ across engine versions (e.g., `TMP_Asset.material` field vs property, `TMP_FontAsset.CreateFontAsset(Font)` for universal `CustomFont` support).
+  - **`TextStyleHelper.cs` & `StripAccents`**: `FontScale`, smart `AutoFit` (respecting native `AutoSize`, `Overflow`, and World-Space text), custom `.ttf`/`.otf`/OS font loading, and optional `StripAccents` (`--strip-accents`) for game fonts lacking accented glyphs (`áéíóúñ¿¡`).
 
 ### 5. Desktop GUI (`cli/static_translator/gui.py`)
 **PyQt6** desktop interface wrapping the full workflow (`extract` → `translate` → `install` or individual stages):
@@ -160,8 +163,18 @@ python -m PyInstaller static_translator.spec --clean --noconfirm
 
 - **Unity `6000.4+` (Unity 6.4) with IL2CPP:** The latest available **BepInEx 6 (`6.0.0-be.793`)** build is still experimental on Unity 6.4. `Il2CppInteropGen` can emit duplicate `<>O` internal types in `BepInEx/interop/UnityEngine.CoreModule.dll` (blocking chainloader startup) and `coreclr.dll` may crash (`0xc0000005`) during gameplay due to runtime changes (`Class::Init signatures have been exhausted`). This will be resolved once BepInEx releases a build with official Unity 6.4 support.
 - **IL2CPP metadata v39 (Unity 6.3+) `MonoBehaviour` extraction:** `Cpp2IL 2022.0.7` and `TypeTreeGeneratorAPI` currently support up to metadata v29–v31; on v39 games, `TextAsset` files (JSON, TSV, CSV, plain text) extract normally, but stripped `MonoBehaviour` assets may not be readable.
+- **Inconsistent Pronouns & Grammatical Gender:** Because strings are extracted into batches without full scene/speaker graphs, pronouns and grammatical gender (e.g., *you* / *I* translated into gendered languages like Spanish) may not always stay 100% consistent across all lines. Providing character and protagonist details in **Extra Context** (LLM Mode) significantly reduces this issue.
 - **Lite Mode (Google Translate / MyMemory):** Because public machine-translation endpoints do not accept game context, isolated UI labels (such as `Quit` or `Back`) may be translated out of context, and throughput may slow down after several batches due to rate limits. **Contextual LLM Mode** is strongly recommended for quality.
 - **Windows PC only:** Android (`.apk`) games are not currently supported, as Android does not provide Doorstop/BepInEx-style runtime DLL injection and requires APK repacking and re-signing.
+
+---
+
+## Roadmap
+
+- [ ] **Built-in & Custom Glossary Support in GUI:** Add a glossary editor/selector in the PyQt6 GUI (plus a default game-UI glossary for common terms like `Quit`, `Back`, `Continue`, `Load`, etc.) so both LLM and Lite Mode produce consistent terminology.
+- [ ] **Optional Local Offline Translation Model:** Add an on-demand downloadable offline model (e.g., lightweight CPU neural models like `Argos Translate` / `Opus-MT` via `CTranslate2`, or an optional small quantized GGUF LLM) so Lite Mode no longer depends on public Google Translate / MyMemory endpoints.
+- [ ] **Unity 6.4+ (`6000.4.x`) IL2CPP Support:** Update the bundled BepInEx 6 package once an official build supports Unity 6.4 without `<>O` interop collisions or `coreclr.dll` crashes.
+- [ ] **Additional Game Engines:** Expand support beyond Unity to **Ren'Py** (`game/tl/` generation) and **RPG Maker** (MV/MZ JSON & XP/VX Ace).
 
 ---
 

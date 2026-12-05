@@ -27,6 +27,7 @@ def run_auto(
     custom_font: str = "",
     auto_fit: bool = True,
     font_scale: float = 1.0,
+    strip_accents: bool = False,
     lite: bool = False,
     verbose: bool = False,
     skip_extract: bool = False,
@@ -140,6 +141,7 @@ def run_auto(
                 custom_font=custom_font,
                 auto_fit=auto_fit,
                 font_scale=font_scale,
+                strip_accents=strip_accents,
             )
             _ok(f"Instalado en {plugin_dir}")
         except Exception as e:

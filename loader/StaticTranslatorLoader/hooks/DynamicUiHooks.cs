@@ -152,7 +152,7 @@ namespace StaticTranslatorLoader.Hooks
         {
             try
             {
-                if (!Plugin.IsEnabled || !CsvLoader.IsLoaded || string.IsNullOrEmpty(__0))
+                if (InGameEditor.IsDrawing || !Plugin.IsEnabled || !CsvLoader.IsLoaded || string.IsNullOrEmpty(__0))
                     return;
 
                 string? tr = CsvLoader.Translate(__0);

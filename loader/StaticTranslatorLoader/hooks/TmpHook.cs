@@ -29,6 +29,7 @@ namespace StaticTranslatorLoader.Hooks
             var translation = CsvLoader.Translate(original);
             if (translation != null)
             {
+                CsvLoader.RememberOriginal(id, original);
                 value = translation;
                 TextStyleHelper.Apply(__instance, original, translation);
                 // El límite puede haber sido calculado con el original (más corto).

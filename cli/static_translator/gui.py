@@ -89,6 +89,7 @@ DEFAULT_CONFIG = {
     "custom_font": "",
     "font_scale": 1.0,
     "auto_fit": True,
+    "strip_accents": False,
     "debug_log": False,
 }
 
@@ -710,6 +711,7 @@ class StaticTranslatorWindow(QMainWindow):
         self._cfg["custom_font"] = self.ent_font.text().strip()
         self._cfg["font_scale"] = round(self.sp_font_scale.value(), 2)
         self._cfg["auto_fit"] = self.chk_auto_fit.isChecked()
+        self._cfg["strip_accents"] = self.chk_strip_accents.isChecked()
         self._cfg["debug_log"] = self.chk_debug_log.isChecked()
 
     def _apply_config_to_ui(self) -> None:
@@ -732,6 +734,7 @@ class StaticTranslatorWindow(QMainWindow):
         self.ent_font.setText(self._cfg.get("custom_font", ""))
         self.sp_font_scale.setValue(float(self._cfg.get("font_scale", 1.0)))
         self.chk_auto_fit.setChecked(bool(self._cfg.get("auto_fit", True)))
+        self.chk_strip_accents.setChecked(bool(self._cfg.get("strip_accents", False)))
         self.chk_debug_log.setChecked(bool(self._cfg.get("debug_log", False)))
         self._toggle_lite_mode()
 
@@ -1206,6 +1209,9 @@ class StaticTranslatorWindow(QMainWindow):
         row_scale.addStretch(1)
         fl.addLayout(row_scale)
 
+        self.chk_strip_accents = QCheckBox("Quitar tildes y signos ¿¡ (para fuentes sin acentos)")
+        fl.addWidget(self.chk_strip_accents)
+
         banner = QFrame()
         banner.setObjectName("InfoBanner")
         bl = QHBoxLayout(banner)
@@ -1555,6 +1561,7 @@ class StaticTranslatorWindow(QMainWindow):
         workers = self.sp_workers.value()
         custom_font = self.ent_font.text().strip()
         auto_fit = self.chk_auto_fit.isChecked()
+        strip_accents = self.chk_strip_accents.isChecked()
         font_scale = round(self.sp_font_scale.value(), 2)
         lite = self.chk_lite.isChecked()
         context = self.ent_context.text().strip()
@@ -1587,6 +1594,7 @@ class StaticTranslatorWindow(QMainWindow):
                     custom_font=custom_font,
                     auto_fit=auto_fit,
                     font_scale=font_scale,
+                    strip_accents=strip_accents,
                     lite=lite,
                     skip_extract=skip_extract,
                     skip_translate=skip_translate,
@@ -1613,6 +1621,8 @@ class StaticTranslatorWindow(QMainWindow):
             if context:
                 args.extend(["--context", context])
             args.append("--auto-fit" if auto_fit else "--no-auto-fit")
+            if strip_accents:
+                args.append("--strip-accents")
             if skip_extract:
                 args.append("--skip-extract")
             if skip_translate:

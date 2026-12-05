@@ -46,9 +46,35 @@ namespace StaticTranslatorLoader
         private static readonly Regex _effectTagRx = new Regex(
             @"<(?:/)?[a-zA-Z][a-zA-Z0-9_=#-]*(?:\s+[^<>]*)?>|(?<!@)\{(?:/)?[a-zA-Z][a-zA-Z0-9_=#-]*(?:\s+[^{}]*)?\}",
             RegexOptions.Compiled);
+        private static readonly Regex _sentenceSplitRx = new Regex(
+            @"(?<=[.!?…]+)(?:\s+|(?=[A-Z]))",
+            RegexOptions.Compiled);
+
+        private static readonly Dictionary<int, string> _instanceOriginals = new Dictionary<int, string>();
+        private static readonly List<string> _recentIds = new List<string>(64);
+        private static readonly Dictionary<string, string> _aliasToCsvId = new Dictionary<string, string>(StringComparer.Ordinal);
 
         public static bool IsLoaded { get; private set; }
         public static int Count => _translations.Count;
+        public static string? LoadedCsvPath { get; private set; }
+
+        public static void RememberOriginal(int instanceId, string original)
+        {
+            if (string.IsNullOrEmpty(original)) return;
+            if (_instanceOriginals.Count > 2048) _instanceOriginals.Clear();
+            _instanceOriginals[instanceId] = original;
+        }
+
+        public static bool TryGetOriginal(int instanceId, out string original) =>
+            _instanceOriginals.TryGetValue(instanceId, out original!);
+
+        public static bool Reload()
+        {
+            if (string.IsNullOrEmpty(LoadedCsvPath))
+                return false;
+            Load(LoadedCsvPath!);
+            return IsLoaded;
+        }
 
         // -----------------------------------------------------------------------
         // Carga
@@ -66,15 +92,18 @@ namespace StaticTranslatorLoader
                 return;
             }
 
+            LoadedCsvPath = csvPath;
             _translations.Clear();
             _originals.Clear();
             _prefixIndex.Clear();
             _templates.Clear();
+            _aliasToCsvId.Clear();
 
             try
             {
-                // Usar UTF-8 con BOM (utf-8-sig escrito por Python)
-                using var reader = new StreamReader(csvPath, new UTF8Encoding(true));
+                // Usar FileShare.ReadWrite para poder recargar (F7) aunque el CSV esté abierto en un editor
+                using var fs = new FileStream(csvPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(fs, new UTF8Encoding(true));
                 var csv = new SimpleCsvReader(reader);
 
                 // Leer cabecera
@@ -133,6 +162,7 @@ namespace StaticTranslatorLoader
                                 if (!_translations.ContainsKey(strippedId))
                                 {
                                     _translations[strippedId] = strippedTrans;
+                                    _aliasToCsvId[strippedId] = id;
                                     if (strippedOrig.Length >= 4)
                                     {
                                         char sf = strippedOrig[0];
@@ -162,6 +192,7 @@ namespace StaticTranslatorLoader
                                 if (!_translations.ContainsKey(noPipeId))
                                 {
                                     _translations[noPipeId] = noPipeTrans;
+                                    _aliasToCsvId[noPipeId] = id;
                                     if (noPipeOrig.Length >= 4)
                                     {
                                         char pf = noPipeOrig[0];
@@ -178,8 +209,7 @@ namespace StaticTranslatorLoader
                         }
                     }
 
-                    if (Plugin.Config_Debug.Value)
-                        _originals[id] = row[origCol];
+                    _originals[id] = row[origCol];
                 }
 
                 IsLoaded = true;
@@ -208,7 +238,7 @@ namespace StaticTranslatorLoader
 
             string? direct = TranslateSingle(original);
             if (direct != null)
-                return direct;
+                return PostProcess(direct);
 
             // Si el texto tiene múltiples líneas concatenadas (ej. 2 líneas de un TextAsset),
             // intentar traducir línea por línea.
@@ -220,7 +250,7 @@ namespace StaticTranslatorLoader
                 {
                     if (string.IsNullOrWhiteSpace(lines[i]))
                         continue;
-                    string? tr = TranslateSingle(lines[i]);
+                    string? tr = TranslateSingle(lines[i]) ?? TranslateBySentences(lines[i]);
                     if (tr != null)
                     {
                         lines[i] = tr;
@@ -228,19 +258,186 @@ namespace StaticTranslatorLoader
                     }
                 }
                 if (anyTranslated)
-                    return string.Join("\n", lines);
+                    return PostProcess(string.Join("\n", lines));
             }
 
+            // Respaldo oración por oración cuando el juego concatena dos segmentos
+            // en una misma línea (ej. "Morning... " + "You're up early.")
+            string? bySentences = TranslateBySentences(original);
+            if (bySentences != null)
+                return PostProcess(bySentences);
+
             return null;
+        }
+
+        private static string? TranslateBySentences(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return null;
+            string[] parts = _sentenceSplitRx.Split(text.Trim());
+            if (parts.Length < 2)
+                return null;
+            bool anyTranslated = false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string p = parts[i].Trim();
+                if (string.IsNullOrEmpty(p))
+                    continue;
+                string? tr = TranslateSingle(p);
+                if (tr != null)
+                {
+                    parts[i] = tr;
+                    anyTranslated = true;
+                }
+            }
+            return anyTranslated ? string.Join(" ", parts) : null;
+        }
+
+        private static string PostProcess(string text)
+        {
+            if (!Plugin.Config_StripAccents.Value)
+                return text;
+            return StripAccents(text);
+        }
+
+        public static string StripAccents(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            string formD = text.Normalize(NormalizationForm.FormD);
+            var sb = new StringBuilder(formD.Length);
+            for (int i = 0; i < formD.Length; i++)
+            {
+                char ch = formD[i];
+                if (ch == '¿' || ch == '¡')
+                    continue;
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) !=
+                    System.Globalization.UnicodeCategory.NonSpacingMark)
+                {
+                    sb.Append(ch);
+                }
+            }
+            return sb.ToString().Normalize(NormalizationForm.FormC);
         }
 
         private static string? TranslateSingle(string original)
         {
             string id = IdHash.Compute(original);
             if (_translations.TryGetValue(id, out var trans))
+            {
+                RecordRecent(id);
                 return trans;
+            }
 
             return TranslateTemplate(original);
+        }
+
+        private static void RecordRecent(string id)
+        {
+            string csvId = _aliasToCsvId.TryGetValue(id, out var realId) ? realId : id;
+            if (!_originals.ContainsKey(csvId)) return;
+            if (_recentIds.Count > 0 && _recentIds[0] == csvId) return;
+            _recentIds.Remove(csvId);
+            _recentIds.Insert(0, csvId);
+            if (_recentIds.Count > 60)
+                _recentIds.RemoveAt(_recentIds.Count - 1);
+        }
+
+        public static List<(string Id, string Original, string Translation)> GetRecentEntries(int limit = 40)
+        {
+            var result = new List<(string, string, string)>();
+            foreach (string id in _recentIds)
+            {
+                if (_originals.TryGetValue(id, out var orig) && _translations.TryGetValue(id, out var tr))
+                {
+                    result.Add((id, orig, tr));
+                    if (result.Count >= limit) break;
+                }
+            }
+            return result;
+        }
+
+        public static List<(string Id, string Original, string Translation)> SearchEntries(string query, int limit = 40)
+        {
+            var result = new List<(string, string, string)>();
+            string q = query?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(q))
+                return GetRecentEntries(limit);
+
+            foreach (var kv in _originals)
+            {
+                string id = kv.Key;
+                string orig = kv.Value;
+                if (!_translations.TryGetValue(id, out var tr)) continue;
+                if (orig.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    tr.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    result.Add((id, orig, tr));
+                    if (result.Count >= limit) break;
+                }
+            }
+            return result;
+        }
+
+        public static bool UpdateAndSave(string id, string newTranslation)
+        {
+            if (string.IsNullOrEmpty(LoadedCsvPath) || !File.Exists(LoadedCsvPath))
+                return false;
+
+            try
+            {
+                var allRows = new List<string[]>();
+                string[]? header;
+                using (var fs = new FileStream(LoadedCsvPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(fs, new UTF8Encoding(true)))
+                {
+                    var csv = new SimpleCsvReader(reader);
+                    header = csv.ReadRow();
+                    if (header == null) return false;
+                    allRows.Add(header);
+
+                    int idCol = Array.IndexOf(header, "id");
+                    int transCol = Array.IndexOf(header, "traduccion");
+                    if (idCol < 0 || transCol < 0) return false;
+
+                    string[]? row;
+                    while ((row = csv.ReadRow()) != null)
+                    {
+                        if (row.Length > Math.Max(idCol, transCol) && row[idCol].Trim() == id)
+                            row[transCol] = newTranslation;
+                        allRows.Add(row);
+                    }
+                }
+
+                using (var fs = new FileStream(LoadedCsvPath, FileMode.Create, FileAccess.Write, FileShare.Read))
+                using (var writer = new StreamWriter(fs, new UTF8Encoding(true)))
+                {
+                    foreach (var row in allRows)
+                    {
+                        for (int i = 0; i < row.Length; i++)
+                        {
+                            if (i > 0) writer.Write(',');
+                            writer.Write(EscapeCsvField(row[i]));
+                        }
+                        writer.Write("\r\n");
+                    }
+                }
+
+                Reload();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[StaticTranslator] Error al guardar edición en CSV: {ex.Message}");
+                return false;
+            }
+        }
+
+        private static string EscapeCsvField(string? field)
+        {
+            if (string.IsNullOrEmpty(field)) return string.Empty;
+            if (field!.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0)
+                return "\"" + field.Replace("\"", "\"\"") + "\"";
+            return field;
         }
 
         private static void TryRegisterTemplate(string normOrig, string traduccion)

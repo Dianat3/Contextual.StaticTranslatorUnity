@@ -14,6 +14,12 @@ import re
 from pathlib import Path
 from typing import Iterator
 
+# Evitar "_csv.Error: field larger than field limit (131072)" en textos/assets largos
+try:
+    csv.field_size_limit(10 * 1024 * 1024)
+except OverflowError:
+    csv.field_size_limit(2**31 - 1)
+
 # ---------------------------------------------------------------------------
 # Columnas (orden fijo, no cambiar sin actualizar el cargador C#)
 # ---------------------------------------------------------------------------

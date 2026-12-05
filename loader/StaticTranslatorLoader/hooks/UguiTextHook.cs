@@ -22,6 +22,7 @@ namespace StaticTranslatorLoader.Hooks
             var translation = CsvLoader.Translate(original);
             if (translation != null)
             {
+                CsvLoader.RememberOriginal(__instance.GetInstanceID(), original);
                 if (Plugin.Config_Debug.Value)
                     Plugin.Log.LogDebug($"[UGUI] {original.Substring(0, System.Math.Min(40, original.Length))} → {translation.Substring(0, System.Math.Min(40, translation.Length))}");
 
@@ -41,6 +42,7 @@ namespace StaticTranslatorLoader.Hooks
             var translation = CsvLoader.Translate(original);
             if (translation != null && translation != original)
             {
+                CsvLoader.RememberOriginal(__instance.GetInstanceID(), original);
                 __instance.text = translation;
                 TextStyleHelper.Apply(__instance, original, translation);
             }

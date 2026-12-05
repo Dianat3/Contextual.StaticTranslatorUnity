@@ -24,6 +24,7 @@ namespace StaticTranslatorLoader
         public static ConfigEntry<bool>   Config_Debug          = null!;
         public static ConfigEntry<int>    Config_RescanInterval = null!;
         public static ConfigEntry<bool>   Config_TranslateTypewriterPrefixes = null!;
+        public static ConfigEntry<bool>   Config_StripAccents   = null!;
 
         public static volatile bool IsEnabled = true;
 
@@ -53,6 +54,8 @@ namespace StaticTranslatorLoader
                 "Cada cuántos segundos re-escanea la UI (0 = solo al cargar escena).");
             Config_TranslateTypewriterPrefixes = Config.Bind("General", "TranslateTypewriterPrefixes", false,
                 "Traduce cada fragmento de una animación typewriter. Déjalo en false para evitar diálogos truncados.");
+            Config_StripAccents = Config.Bind("General", "StripAccents", false,
+                "Quita tildes (áéíóúüñ) y signos ¿¡ al mostrar la traducción (útil si la fuente del juego los oculta).");
 
             string csvPath = Config_CsvPath.Value;
             if (!File.Exists(csvPath))
@@ -110,6 +113,18 @@ namespace StaticTranslatorLoader
                 RescanScene();
         }
 
+        internal static void ReloadTranslations()
+        {
+            if (!CsvLoader.Reload())
+            {
+                Log.LogWarning("[StaticTranslator] No se pudo recargar el CSV (F7).");
+                return;
+            }
+            Log.LogInfo($"[StaticTranslator] Traducciones recargadas (F7): {CsvLoader.Count} entradas.");
+            if (IsEnabled)
+                RescanScene(useRemembered: true);
+        }
+
         private static void TryPatch(Harmony harmony, Type hookType)
         {
             try
@@ -140,7 +155,7 @@ namespace StaticTranslatorLoader
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int RescanTmp(ref int found)
+        private static int RescanTmp(ref int found, bool useRemembered)
         {
             int translated = 0;
             var tmpAll = Resources.FindObjectsOfTypeAll<TMPro.TMP_Text>();
@@ -151,12 +166,16 @@ namespace StaticTranslatorLoader
                 if (string.IsNullOrEmpty(obj.text)) continue;
 
                 found++;
-                string orig = obj.text;
+                int id = obj.GetInstanceID();
+                string orig = (useRemembered && CsvLoader.TryGetOriginal(id, out string rem)) ? rem : obj.text;
                 var t = CsvLoader.Translate(orig);
-                if (t != null && t != orig)
+                if (t != null && t != obj.text)
                 {
+                    CsvLoader.RememberOriginal(id, orig);
                     obj.text = t;
+                    obj.maxVisibleCharacters = int.MaxValue;
                     TextStyleHelper.Apply(obj, orig, t);
+                    obj.ForceMeshUpdate();
                     translated++;
                 }
             }
@@ -164,7 +183,7 @@ namespace StaticTranslatorLoader
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int RescanUgui(ref int found)
+        private static int RescanUgui(ref int found, bool useRemembered)
         {
             int translated = 0;
             var uiAll = Resources.FindObjectsOfTypeAll<UnityEngine.UI.Text>();
@@ -175,10 +194,12 @@ namespace StaticTranslatorLoader
                 if (string.IsNullOrEmpty(obj.text)) continue;
 
                 found++;
-                string orig = obj.text;
+                int id = obj.GetInstanceID();
+                string orig = (useRemembered && CsvLoader.TryGetOriginal(id, out string rem)) ? rem : obj.text;
                 var t = CsvLoader.Translate(orig);
-                if (t != null && t != orig)
+                if (t != null && t != obj.text)
                 {
+                    CsvLoader.RememberOriginal(id, orig);
                     obj.text = t;
                     TextStyleHelper.Apply(obj, orig, t);
                     translated++;
@@ -188,7 +209,7 @@ namespace StaticTranslatorLoader
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int RescanTextMesh(ref int found)
+        private static int RescanTextMesh(ref int found, bool useRemembered)
         {
             int translated = 0;
             var tmAll = Resources.FindObjectsOfTypeAll<TextMesh>();
@@ -199,9 +220,12 @@ namespace StaticTranslatorLoader
                 if (string.IsNullOrEmpty(obj.text)) continue;
 
                 found++;
-                var t = CsvLoader.Translate(obj.text);
+                int id = obj.GetInstanceID();
+                string orig = (useRemembered && CsvLoader.TryGetOriginal(id, out string rem)) ? rem : obj.text;
+                var t = CsvLoader.Translate(orig);
                 if (t != null && t != obj.text)
                 {
+                    CsvLoader.RememberOriginal(id, orig);
                     obj.text = t;
                     translated++;
                 }
@@ -209,18 +233,18 @@ namespace StaticTranslatorLoader
             return translated;
         }
 
-        internal static void RescanScene()
+        internal static void RescanScene(bool useRemembered = false)
         {
             if (!IsEnabled) return;
             int found = 0, translated = 0;
 
-            try { translated += RescanTmp(ref found); }
+            try { translated += RescanTmp(ref found, useRemembered); }
             catch { }
 
-            try { translated += RescanUgui(ref found); }
+            try { translated += RescanUgui(ref found, useRemembered); }
             catch { }
 
-            try { translated += RescanTextMesh(ref found); }
+            try { translated += RescanTextMesh(ref found, useRemembered); }
             catch { }
 
             translated += Hooks.DynamicUiHooks.Rescan();
@@ -255,6 +279,10 @@ namespace StaticTranslatorLoader
         {
             if (HotkeyHelper.WasF6Pressed())
                 Plugin.ToggleEnabled();
+            if (HotkeyHelper.WasF7Pressed())
+                Plugin.ReloadTranslations();
+            if (HotkeyHelper.WasF8Pressed())
+                InGameEditor.Toggle();
 
             if (!Plugin.IsEnabled) return;
 
@@ -272,6 +300,13 @@ namespace StaticTranslatorLoader
                 Plugin.RescanScene();
                 _nextRescan = Time.realtimeSinceStartup + Plugin.Config_RescanInterval.Value;
             }
+        }
+
+        private void OnGUI()
+        {
+            if (!InGameEditor.IsOpen) return;
+            try { InGameEditor.Draw(); }
+            catch { }
         }
     }
 

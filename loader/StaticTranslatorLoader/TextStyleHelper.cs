@@ -7,8 +7,6 @@ using System.Text;
 using Microsoft.Win32;
 using TMPro;
 using UnityEngine;
-using UnityEngine.TextCore;
-using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 
 namespace StaticTranslatorLoader
@@ -42,10 +40,9 @@ namespace StaticTranslatorLoader
             if (obj == null) return;
 
             EnsureCustomFontLoaded();
-            if (!string.IsNullOrEmpty(_resolvedFontFile))
+            if (_customFont != null)
             {
-                Shader? refShader = GetTmpFontShader(obj.font);
-                EnsureTmpFontLoaded(refShader);
+                EnsureTmpFontLoaded();
             }
 
             int id = obj.GetInstanceID();
@@ -82,11 +79,29 @@ namespace StaticTranslatorLoader
             }
 
             bool autoFit = Plugin.Config_AutoFit.Value;
-            float lengthScale = autoFit ? AutoFitHelper.ComputeLengthScale(original, translated) : 1f;
+            float lengthScale = 1f;
+            if (autoFit)
+            {
+                // Si el texto tiene Overflow sin word-wrap (ej. botones de menú centrados)
+                // o si ya cabe en el ancho del contenedor con su tamaño base, no encogerlo.
+                bool fitsInRect = !obj.enableWordWrapping && obj.overflowMode == TextOverflowModes.Overflow;
+                float rectW = obj.rectTransform != null ? obj.rectTransform.rect.width : 0f;
+                if (!fitsInRect && rectW > 1f && !string.IsNullOrEmpty(translated))
+                {
+                    float savedSize = obj.fontSize;
+                    obj.fontSize = baseSize * scale;
+                    float prefW = obj.GetPreferredValues(translated!).x;
+                    obj.fontSize = savedSize;
+                    fitsInRect = prefW <= rectW * 1.02f;
+                }
+                if (!fitsInRect)
+                    lengthScale = AutoFitHelper.ComputeLengthScale(original, translated);
+            }
+
             float minAllowed = Mathf.Min(6f, baseSize * 0.25f);
             float targetSize = Mathf.Max(minAllowed, baseSize * scale * lengthScale);
 
-            if (Mathf.Abs(scale - 1f) > 0.001f || lengthScale < 0.999f)
+            if (Mathf.Abs(obj.fontSize - targetSize) > 0.01f)
                 obj.fontSize = targetSize;
         }
 
@@ -168,142 +183,42 @@ namespace StaticTranslatorLoader
             }
         }
 
-        private static void EnsureTmpFontLoaded(Shader? referenceShader)
+        private static void EnsureTmpFontLoaded()
         {
-            if (TmpFontHolder.CustomTmpFont != null || _tmpFontFailed || _resolvedFontFile == null || referenceShader == null)
+            if (TmpFontHolder.CustomTmpFont != null || _tmpFontFailed || _customFont == null)
                 return;
 
             try
             {
-                TmpFontHolder.CustomTmpFont = BuildTmpFontAssetFromFile(_resolvedFontFile, referenceShader);
-                if (TmpFontHolder.CustomTmpFont != null)
-                    Plugin.Log.LogInfo($"[StaticTranslator] Fuente TMP SDF cargada: '{_resolvedFontFile}'");
-                else
-                    _tmpFontFailed = true;
+                // Usar TMP_FontAsset.CreateFontAsset(Font) — funciona en TODAS las versiones de Unity (2019–Unity 6)
+                // sin depender directamente de UnityEngine.TextCoreModule ni UnityEngine.TextCoreFontEngineModule.
+                var createMethod = typeof(TMP_FontAsset).GetMethod(
+                    "CreateFontAsset",
+                    BindingFlags.Static | BindingFlags.Public,
+                    null,
+                    new[] { typeof(Font) },
+                    null);
+
+                if (createMethod != null)
+                {
+                    var asset = createMethod.Invoke(null, new object[] { _customFont }) as TMP_FontAsset;
+                    if (asset != null)
+                    {
+                        asset.hideFlags = HideFlags.HideAndDontSave;
+                        TmpFontHolder.CustomTmpFont = asset;
+                        Plugin.Log.LogInfo($"[StaticTranslator] Fuente TMP dinámica cargada: '{Plugin.Config_CustomFontPath.Value}'");
+                        return;
+                    }
+                }
+
+                _tmpFontFailed = true;
+                Plugin.Log.LogWarning("[StaticTranslator] TMP_FontAsset.CreateFontAsset(Font) no devolvió un asset válido.");
             }
             catch (Exception ex)
             {
                 _tmpFontFailed = true;
-                Plugin.Log.LogWarning($"[StaticTranslator] No se pudo cargar fuente TMP SDF: {ex}");
+                Plugin.Log.LogWarning($"[StaticTranslator] No se pudo cargar fuente TMP: {ex}");
             }
-        }
-
-        private static TMP_FontAsset? BuildTmpFontAssetFromFile(string ttfPath, Shader shader)
-        {
-            if (FontEngine.InitializeFontEngine() != FontEngineError.Success)
-                return null;
-            if (FontEngine.LoadFontFace(ttfPath, 64) != FontEngineError.Success)
-                return null;
-
-            // Recolectar codepoints: ASCII + Latin-1 + todos los caracteres usados en el CSV
-            var unicodes = new HashSet<uint>();
-            for (uint c = 0x20; c <= 0x7E; c++) unicodes.Add(c);
-            for (uint c = 0xA0; c <= 0xFF; c++) unicodes.Add(c);
-            foreach (char ch in "“”‘’—–…•♪♡★☆") unicodes.Add(ch);
-            foreach (string tr in CsvLoader.AllTranslations)
-            {
-                foreach (char ch in tr)
-                    if (!char.IsControl(ch))
-                        unicodes.Add(ch);
-            }
-
-            var glyphToUnicodes = new Dictionary<uint, List<uint>>();
-            var glyphIndexes = new List<uint>();
-            foreach (uint cp in unicodes)
-            {
-                if (FontEngine.TryGetGlyphIndex(cp, out uint gIdx) && gIdx != 0)
-                {
-                    if (!glyphToUnicodes.TryGetValue(gIdx, out var list))
-                    {
-                        list = new List<uint>();
-                        glyphToUnicodes[gIdx] = list;
-                        glyphIndexes.Add(gIdx);
-                    }
-                    list.Add(cp);
-                }
-            }
-
-            const int atlasSize = 1024;
-            const int padding = 6;
-            var atlas = new Texture2D(atlasSize, atlasSize, TextureFormat.Alpha8, false);
-            atlas.hideFlags = HideFlags.HideAndDontSave;
-
-            var freeRects = new List<GlyphRect> { new GlyphRect(0, 0, atlasSize, atlasSize) };
-            var usedRects = new List<GlyphRect>();
-
-            // Llamar a FontEngine.TryAddGlyphsToTexture(List<uint>, int, GlyphPackingMode, List<GlyphRect>, List<GlyphRect>, GlyphRenderMode, Texture2D, out Glyph[])
-            var tryAddMethod = typeof(FontEngine).GetMethod(
-                "TryAddGlyphsToTexture",
-                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                new[]
-                {
-                    typeof(List<uint>), typeof(int), typeof(GlyphPackingMode),
-                    typeof(List<GlyphRect>), typeof(List<GlyphRect>),
-                    typeof(GlyphRenderMode), typeof(Texture2D), typeof(Glyph[]).MakeByRefType()
-                },
-                null);
-
-            if (tryAddMethod == null)
-            {
-                Plugin.Log.LogWarning("[StaticTranslator] FontEngine.TryAddGlyphsToTexture no encontrado.");
-                return null;
-            }
-
-            object?[] invokeArgs =
-            {
-                glyphIndexes, padding, GlyphPackingMode.BestShortSideFit,
-                freeRects, usedRects, GlyphRenderMode.SDFAA, atlas, null
-            };
-            tryAddMethod.Invoke(null, invokeArgs);
-            var glyphs = invokeArgs[7] as Glyph[];
-            if (glyphs == null || glyphs.Length == 0)
-            {
-                Plugin.Log.LogWarning("[StaticTranslator] No se pudieron renderizar glifos en el atlas SDF.");
-                return null;
-            }
-
-            var fontAsset = ScriptableObject.CreateInstance<TMP_FontAsset>();
-            fontAsset.hideFlags = HideFlags.HideAndDontSave;
-            fontAsset.name = $"StaticTranslator_{Path.GetFileNameWithoutExtension(ttfPath)}";
-            fontAsset.atlasPopulationMode = AtlasPopulationMode.Static;
-            fontAsset.faceInfo = FontEngine.GetFaceInfo();
-            SetField(fontAsset, "m_AtlasWidth", atlasSize);
-            SetField(fontAsset, "m_AtlasHeight", atlasSize);
-            SetField(fontAsset, "m_AtlasPadding", padding);
-            SetField(fontAsset, "m_AtlasRenderMode", GlyphRenderMode.SDFAA);
-            fontAsset.atlasTextures = new[] { atlas };
-
-            ShaderUtilities.GetShaderPropertyIDs();
-            var mat = new Material(shader);
-            mat.hideFlags = HideFlags.HideAndDontSave;
-            mat.SetTexture(ShaderUtilities.ID_MainTex, atlas);
-            mat.SetFloat(ShaderUtilities.ID_TextureWidth, atlasSize);
-            mat.SetFloat(ShaderUtilities.ID_TextureHeight, atlasSize);
-            mat.SetFloat(ShaderUtilities.ID_GradientScale, padding + 1);
-            fontAsset.material = mat;
-
-            var glyphList = fontAsset.glyphTable ?? new List<Glyph>();
-            var charList = fontAsset.characterTable ?? new List<TMP_Character>();
-
-            foreach (var g in glyphs)
-            {
-                if (g == null) continue;
-                glyphList.Add(g);
-                if (glyphToUnicodes.TryGetValue(g.index, out var cps))
-                {
-                    foreach (uint cp in cps)
-                        charList.Add(new TMP_Character(cp, g));
-                }
-            }
-
-            if (fontAsset.glyphTable == null)
-                SetField(fontAsset, "m_GlyphTable", glyphList);
-            if (fontAsset.characterTable == null)
-                SetField(fontAsset, "m_CharacterTable", charList);
-
-            fontAsset.ReadFontAssetDefinition();
-            return fontAsset;
         }
 
         private static string? ResolveFontFilePath(string spec)

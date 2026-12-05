@@ -29,6 +29,7 @@ namespace StaticTranslatorLoader
         public static ConfigEntry<int>    Config_RescanInterval = null!;
         public static ConfigEntry<bool>   Config_TranslateTypewriterPrefixes = null!;
         public static ConfigEntry<bool>   Config_SafeMode       = null!;
+        public static ConfigEntry<bool>   Config_StripAccents   = null!;
 
         public static volatile bool IsEnabled = true;
 
@@ -62,6 +63,8 @@ namespace StaticTranslatorLoader
                 "Traduce cada fragmento de una animación typewriter. Déjalo en false: algunos juegos usan la longitud original y recortan el diálogo traducido.");
             Config_SafeMode = Config.Bind("General", "SafeMode", true,
                 "Usa solo hooks directos de TMP/UGUI y no escanea objetos por reflexión. Recomendado para juegos IL2CPP inestables.");
+            Config_StripAccents = Config.Bind("General", "StripAccents", false,
+                "Quita tildes (áéíóúüñ) y signos ¿¡ al mostrar la traducción (útil si la fuente del juego los oculta).");
 
             // Una configuración puede viajar junto con una instalación al copiar el juego.
             // No permitimos que una ruta absoluta vieja desactive por completo el mod.
@@ -239,7 +242,19 @@ namespace StaticTranslatorLoader
                 RescanScene();
         }
 
-        internal static void RescanScene()
+        internal static void ReloadTranslations()
+        {
+            if (!CsvLoader.Reload())
+            {
+                Log.LogWarning("[StaticTranslator] No se pudo recargar el CSV (F7).");
+                return;
+            }
+            Log.LogInfo($"[StaticTranslator] Traducciones recargadas (F7): {CsvLoader.Count} entradas.");
+            if (IsEnabled)
+                RescanScene(useRemembered: true);
+        }
+
+        internal static void RescanScene(bool useRemembered = false)
         {
             if (!IsEnabled) return;
             int found = 0, translated = 0;
@@ -266,9 +281,12 @@ namespace StaticTranslatorLoader
                     if (string.IsNullOrEmpty(cur)) continue;
 
                     found++;
-                    string? tr = CsvLoader.Translate(cur);
+                    int id = uobj.GetInstanceID();
+                    string orig = (useRemembered && CsvLoader.TryGetOriginal(id, out string rem)) ? rem : cur!;
+                    string? tr = CsvLoader.Translate(orig);
                     if (tr != null && tr != cur)
                     {
+                        CsvLoader.RememberOriginal(id, orig);
                         tt.TextProp.SetValue(typedObj, tr);
                         Il2CppStyleHelper.Apply(typedObj, tt.ManagedType, tt.IsTmp, comp.GetInstanceID(), cur, tr);
                         translated++;
@@ -310,6 +328,7 @@ namespace StaticTranslatorLoader
                 if (translation != null)
                 {
                     int id = (__instance as UnityEngine.Object)?.GetInstanceID() ?? __instance.GetHashCode();
+                    CsvLoader.RememberOriginal(id, original);
                     __0 = translation;
                     var t = __instance.GetType();
                     Il2CppStyleHelper.Apply(__instance, t, t.FullName?.Contains("TMP") == true, id, original, translation);
@@ -366,11 +385,86 @@ namespace StaticTranslatorLoader
     internal static class Il2CppStyleHelper
     {
         private static readonly Dictionary<int, float> _baseFontSizes = new();
+        private static readonly HashSet<int> _fontAppliedIds = new();
+        private static bool _fontInitialized;
+        private static bool _tmpFontTried;
+        private static Font? _customFont;
+        private static object? _customTmpFont;
+
+        private static void EnsureCustomFontLoaded()
+        {
+            if (_fontInitialized) return;
+            _fontInitialized = true;
+            string spec = Plugin.Config_CustomFontPath.Value?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(spec)) return;
+            try
+            {
+                string family = File.Exists(spec) ? Path.GetFileNameWithoutExtension(spec) : spec;
+                _customFont = Font.CreateDynamicFontFromOSFont(family, 32);
+                if (_customFont != null)
+                    _customFont.hideFlags = HideFlags.HideAndDontSave;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[StaticTranslator] No se pudo cargar fuente '{spec}': {ex.Message}");
+            }
+        }
+
+        private static void EnsureTmpFontLoaded(Type tmpTextType)
+        {
+            if (_tmpFontTried || _customFont == null) return;
+            _tmpFontTried = true;
+            try
+            {
+                var fontProp = tmpTextType.GetProperty("font", BindingFlags.Instance | BindingFlags.Public);
+                var tmpFontAssetType = fontProp?.PropertyType;
+                if (tmpFontAssetType == null) return;
+                var createMethod = tmpFontAssetType.GetMethod(
+                    "CreateFontAsset",
+                    BindingFlags.Static | BindingFlags.Public,
+                    null,
+                    new[] { typeof(Font) },
+                    null);
+                if (createMethod != null)
+                {
+                    var asset = createMethod.Invoke(null, new object[] { _customFont });
+                    if (asset is UnityEngine.Object uo)
+                    {
+                        uo.hideFlags = HideFlags.HideAndDontSave;
+                        _customTmpFont = asset;
+                        Plugin.Log.LogInfo($"[StaticTranslator] Fuente TMP dinámica cargada: '{Plugin.Config_CustomFontPath.Value}'");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[StaticTranslator] No se pudo crear fuente TMP: {ex.Message}");
+            }
+        }
 
         public static void Apply(object instance, Type type, bool isTmp, int instanceId, string? original = null, string? translated = null)
         {
             try
             {
+                EnsureCustomFontLoaded();
+                if (_customFont != null && _fontAppliedIds.Add(instanceId))
+                {
+                    if (isTmp)
+                    {
+                        EnsureTmpFontLoaded(type);
+                        if (_customTmpFont != null)
+                        {
+                            var fp = type.GetProperty("font", BindingFlags.Instance | BindingFlags.Public);
+                            fp?.SetValue(instance, _customTmpFont);
+                        }
+                    }
+                    else
+                    {
+                        var fp = type.GetProperty("font", BindingFlags.Instance | BindingFlags.Public);
+                        fp?.SetValue(instance, _customFont);
+                    }
+                }
+
                 float scale = Plugin.Config_FontScale.Value;
                 bool autoFit = Plugin.Config_AutoFit.Value;
 
@@ -471,6 +565,8 @@ namespace StaticTranslatorLoader
         {
             if (HotkeyHelper.WasF6Pressed())
                 Plugin.ToggleEnabled();
+            if (HotkeyHelper.WasF7Pressed())
+                Plugin.ReloadTranslations();
 
             if (Plugin.Config_SafeMode.Value || !Plugin.IsEnabled) return;
 

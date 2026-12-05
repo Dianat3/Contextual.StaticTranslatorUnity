@@ -169,6 +169,8 @@ def translate(
               help="Ruta a .ttf/.otf o nombre de fuente del sistema.")
 @click.option("--auto-fit/--no-auto-fit", default=True, show_default=True,
               help="Ajustar texto automáticamente para que quepa en su contenedor.")
+@click.option("--strip-accents/--no-strip-accents", default=False, show_default=True,
+              help="Quitar tildes (áéíóúüñ) y signos ¿¡ al mostrar la traducción.")
 @click.option("--font-scale", default=1.0, show_default=True,
               help="Escala de la fuente respecto a su tamaño original.")
 @click.option("--skip-extract",   is_flag=True, help="Saltar extracción (usar CSV existente).")
@@ -190,6 +192,7 @@ def auto(
     lm_url: str,
     custom_font: str,
     auto_fit: bool,
+    strip_accents: bool,
     font_scale: float,
     skip_extract: bool,
     skip_translate: bool,
@@ -221,6 +224,7 @@ def auto(
         custom_font=custom_font,
         auto_fit=auto_fit,
         font_scale=font_scale,
+        strip_accents=strip_accents,
         lite=lite,
         verbose=verbose,
         skip_extract=skip_extract,

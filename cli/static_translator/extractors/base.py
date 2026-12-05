@@ -83,7 +83,7 @@ _CTRL_CHARS  = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]')
 
 
 def is_translatable(text: str, min_length: int = 2) -> bool:
-    if not text or len(text.strip()) < min_length:
+    if not text or len(text) > 20000 or len(text.strip()) < min_length:
         return False
     if _CTRL_CHARS.search(text):
         return False

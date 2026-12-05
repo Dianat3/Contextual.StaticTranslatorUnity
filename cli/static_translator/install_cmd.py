@@ -393,6 +393,7 @@ def install_loader_config(
     custom_font: str = "",
     auto_fit: bool = True,
     font_scale: float = 1.0,
+    strip_accents: bool = False,
 ) -> Path:
     """
     Escribe BepInEx/config/com.static_translator.loader.cfg con las opciones
@@ -419,6 +420,7 @@ def install_loader_config(
         f"CustomFont = {font_spec}\n"
         f"AutoFit = {'true' if auto_fit else 'false'}\n"
         f"FontScale = {float(font_scale):.3f}\n"
+        f"StripAccents = {'true' if strip_accents else 'false'}\n"
         "TranslateTypewriterPrefixes = false\n"
         "SafeMode = true\n"
     )

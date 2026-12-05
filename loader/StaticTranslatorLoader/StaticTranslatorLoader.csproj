@@ -39,12 +39,8 @@
       <HintPath>$(UnityManagedPath)\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="UnityEngine.TextCoreFontEngineModule" Condition="Exists('$(UnityManagedPath)\UnityEngine.TextCoreFontEngineModule.dll')">
-      <HintPath>$(UnityManagedPath)\UnityEngine.TextCoreFontEngineModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.TextCoreModule" Condition="Exists('$(UnityManagedPath)\UnityEngine.TextCoreModule.dll')">
-      <HintPath>$(UnityManagedPath)\UnityEngine.TextCoreModule.dll</HintPath>
+    <Reference Include="UnityEngine.IMGUIModule" Condition="Exists('$(UnityManagedPath)\UnityEngine.IMGUIModule.dll')">
+      <HintPath>$(UnityManagedPath)\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Unity.TextMeshPro">

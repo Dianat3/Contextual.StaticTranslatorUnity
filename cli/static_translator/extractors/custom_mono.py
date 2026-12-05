@@ -76,9 +76,14 @@ def extract_custom_monobehaviour(
                     yield TextEntry(original=loc, tipo="mono:StringTable", origen=asset_path)
         return
 
+    is_loc_class = any(tok in classname.lower() for tok in ("localiz", "stringtable", "language", "translation"))
+
     def walk(val) -> Iterator[str]:
         if isinstance(val, str):
-            if _is_human_string(val):
+            if is_loc_class:
+                if is_translatable(val) and not _LOCALE_CODE.match(val.strip()) and not _CONTROL_CHARS.search(val):
+                    yield val
+            elif _is_human_string(val):
                 yield val
         elif isinstance(val, dict):
             for k, v in val.items():
@@ -113,6 +118,8 @@ def extract_raw_monobehaviour_strings(
     if 0 <= name_len <= 256 and pos + 4 + name_len <= n:
         pos += 4 + ((name_len + 3) & ~3)
 
+    is_loc_class = any(tok in classname.lower() for tok in ("localiz", "stringtable", "language", "translation"))
+
     while pos + 4 <= n:
         slen = struct.unpack_from("<I", raw, pos)[0]
         if 2 <= slen <= 2048 and pos + 4 + slen <= n:
@@ -123,9 +130,9 @@ def extract_raw_monobehaviour_strings(
                 pos += 4
                 continue
 
-            if classname == "StringTable":
+            if is_loc_class:
                 if is_translatable(text) and not _LOCALE_CODE.match(text.strip()) and not _CONTROL_CHARS.search(text):
-                    yield TextEntry(original=text, tipo="mono:StringTable", origen=asset_path)
+                    yield TextEntry(original=text, tipo=f"mono:{classname}", origen=asset_path)
                     pos += 4 + ((slen + 3) & ~3)
                     continue
             elif _is_human_string(text):
