@@ -3,7 +3,7 @@ const I18N = {
     nav_features: "Features",
     nav_how: "How It Works",
     nav_compat: "Compatibility",
-    hero_pill: "Open-Source • Contextual LLM Engine",
+    hero_pill: "Contextual LLM Engine • Unity PC",
     hero_title_1: "Contextual LLM Translation for ",
     hero_title_2: "Unity Games",
     hero_desc:
@@ -48,13 +48,13 @@ const I18N = {
     compat_warn_1: "Unity 6.4+ (6000.4.x) IL2CPP is still experimental in BepInEx 6.0.0-be.793 and may crash in coreclr.dll.",
     compat_warn_2: "IL2CPP metadata v39 stripped MonoBehaviours are not yet readable by Cpp2IL 2022.0.7 (TextAssets still extract normally).",
     compat_warn_3: "Windows PC only for now (Android .apk requires repacking & re-signing and is not supported yet).",
-    footer_note: "Open-source tool • Does not include or distribute copyrighted game content.",
+    footer_note: "Contextual.StaticTranslatorUnity • Does not include or distribute copyrighted game content.",
   },
   es: {
     nav_features: "Características",
     nav_how: "Cómo Funciona",
     nav_compat: "Compatibilidad",
-    hero_pill: "Código Abierto • Motor LLM Contextual",
+    hero_pill: "Motor LLM Contextual • Unity PC",
     hero_title_1: "Traducción Contextual con LLMs para ",
     hero_title_2: "Juegos de Unity",
     hero_desc:
@@ -99,7 +99,7 @@ const I18N = {
     compat_warn_1: "Unity 6.4+ (6000.4.x) IL2CPP aún es experimental en BepInEx 6.0.0-be.793 y puede crashear en coreclr.dll.",
     compat_warn_2: "MonoBehaviours stripped con metadata IL2CPP v39 aún no son legibles por Cpp2IL 2022.0.7 (los TextAsset sí se extraen).",
     compat_warn_3: "Solo Windows PC por ahora (Android .apk requiere reempaquetar/firmar y aún no está soportado).",
-    footer_note: "Herramienta open-source • No incluye ni distribuye contenido con derechos de autor de ningún juego.",
+    footer_note: "Contextual.StaticTranslatorUnity • No incluye ni distribuye contenido con derechos de autor de ningún juego.",
   },
 };
 
